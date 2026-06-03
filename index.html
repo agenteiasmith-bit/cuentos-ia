@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Cuentos IA</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+body{
+  font-family: Arial;
+  background:#f4f4f4;
+  padding:20px;
+  max-width:900px;
+  margin:auto;
+}
+
+h1,h2{
+  text-align:center;
+}
+
+input, textarea{
+  width:100%;
+  padding:10px;
+  margin:10px 0;
+  border-radius:8px;
+  border:1px solid #ccc;
+}
+
+button{
+  padding:8px 12px;
+  margin:5px 5px 0 0;
+  border:none;
+  border-radius:8px;
+  cursor:pointer;
+}
+
+.generar{
+  background:#4caf50;
+  color:white;
+}
+
+.pdf{
+  background:#2196f3;
+  color:white;
+}
+
+.eliminar{
+  background:#e53935;
+  color:white;
+}
+
+.card{
+  background:white;
+  padding:15px;
+  margin-top:15px;
+  border-radius:10px;
+  box-shadow:0 2px 5px rgba(0,0,0,0.1);
+  white-space:pre-wrap;
+  cursor:pointer;
+}
+
+small{
+  color:gray;
+}
+
+.modal{
+  display:none;
+  position:fixed;
+  top:0;left:0;
+  width:100%;
+  height:100%;
+  background:rgba(0,0,0,0.7);
+  justify-content:center;
+  align-items:center;
+}
+
+.modal-content{
+  background:white;
+  padding:20px;
+  width:80%;
+  max-width:600px;
+  border-radius:10px;
+}
+</style>
+
+</head>
+
+<body>
+
+<h1>📚 Cuentos IA</h1>
+
+<input id="nombre" placeholder="Nombre del protagonista">
+
+<textarea id="idea" rows="5" placeholder="Idea del cuento..."></textarea>
+
+<button class="generar" onclick="generar()">
+✨ Generar cuento
+</button>
+
+<button class="pdf" onclick="descargarPDF()">
+📄 Descargar último PDF
+</button>
+
+<h2>📖 Último cuento</h2>
+
+<div id="resultado" class="card">
+Aquí aparecerá tu cuento...
+</div>
+
+<h2>📚 Biblioteca</h2>
+
+<div id="biblioteca"></div>
+
+<!-- MODAL -->
+<div id="modal" class="modal" onclick="cerrarModal()">
+  <div class="modal-content" id="modalContent"></div>
+</div>
+
+<script>
+
+let cuentosGlobal = [];
+
+function guardarCuento(cuento, nombre, idea){
+
+  if(!nombre) nombre = "Protagonista";
+  if(!idea) idea = "Una aventura misteriosa";
+
+  cuentosGlobal.unshift({
+    titulo: `Historia de ${nombre}`,
+    idea: idea,
+    texto: cuento,
+    fecha: new Date().toLocaleString()
+  });
+
+  localStorage.setItem("cuentos", JSON.stringify(cuentosGlobal));
+
+  cargarBiblioteca();
+}
+
+function cargarBiblioteca(){
+
+  cuentosGlobal =
+    JSON.parse(localStorage.getItem("cuentos")) || [];
+
+  const div = document.getElementById("biblioteca");
+
+  div.innerHTML = "";
+
+  cuentosGlobal.forEach((c, index) => {
+
+    div.innerHTML += `
+      <div class="card" onclick="abrirCuento(${index})">
+
+        <h3>📖 ${c.titulo}</h3>
+        <small>🧠 ${c.idea}</small>
+        <br><br>
+        <small>📅 ${c.fecha}</small>
+
+        <hr>
+
+        <p>${c.texto.slice(0, 200)}...</p>
+
+        <small>👉 Click para abrir</small>
+
+        <br><br>
+
+        <button class="pdf"
+          onclick="event.stopPropagation(); descargarPDFIndividual(${index})">
+          📄 PDF
+        </button>
+
+        <button class="eliminar"
+          onclick="event.stopPropagation(); eliminarCuento(${index})">
+          🗑️ Eliminar
+        </button>
+
+      </div>
+    `;
+
+  });
+}
+
+function abrirCuento(i){
+
+  const c = cuentosGlobal[i];
+
+  document.getElementById("modalContent").innerHTML = `
+    <h2>${c.titulo}</h2>
+    <small>${c.idea}</small>
+    <hr>
+    <p>${c.texto}</p>
+  `;
+
+  document.getElementById("modal").style.display = "flex";
+}
+
+function cerrarModal(){
+  document.getElementById("modal").style.display = "none";
+}
+
+function eliminarCuento(index){
+
+  cuentosGlobal.splice(index, 1);
+
+  localStorage.setItem("cuentos", JSON.stringify(cuentosGlobal));
+
+  cargarBiblioteca();
+}
+
+function descargarPDFIndividual(index){
+
+  const c = cuentosGlobal[index];
+
+  const { jsPDF } = window.jspdf;
+
+  const doc = new jsPDF();
+
+  const texto = `
+${c.titulo}
+
+🧠 ${c.idea}
+
+${c.texto}
+  `;
+
+  const lineas = doc.splitTextToSize(texto, 180);
+
+  doc.setFontSize(14);
+  doc.text("📚 Cuento IA", 10, 15);
+
+  doc.setFontSize(11);
+  doc.text(lineas, 10, 30);
+
+  doc.save(`${c.titulo}.pdf`);
+}
+
+async function generar(){
+
+  const nombre =
+    document.getElementById("nombre").value;
+
+  const idea =
+    document.getElementById("idea").value;
+
+  document.getElementById("resultado").innerText =
+    "🧠 Generando cuento...";
+
+  const res = await fetch("/cuento",{
+    method:"POST",
+    headers:{
+      "Content-Type":"application/json"
+    },
+    body:JSON.stringify({
+      nombre,
+      idea
+    })
+  });
+
+  const data = await res.json();
+
+  document.getElementById("resultado").innerText =
+    data.cuento;
+
+  guardarCuento(data.cuento, nombre, idea);
+}
+
+function descargarPDF(){
+
+  const cuento =
+    document.getElementById("resultado").innerText;
+
+  if(!cuento || cuento.includes("Generando")){
+    alert("Genera un cuento primero");
+    return;
+  }
+
+  const { jsPDF } = window.jspdf;
+
+  const doc = new jsPDF();
+
+  const lineas = doc.splitTextToSize(cuento, 180);
+
+  doc.setFontSize(14);
+  doc.text("📚 Cuento IA", 10, 15);
+
+  doc.setFontSize(11);
+  doc.text(lineas, 10, 30);
+
+  doc.save("cuento.pdf");
+}
+
+cargarBiblioteca();
+
+</script>
+
+</body>
+</html>
